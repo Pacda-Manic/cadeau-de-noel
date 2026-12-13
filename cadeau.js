@@ -16,7 +16,7 @@ const DOC = "cadeau";
 
 export const cadeauVu = () => localStorage.getItem(VU_KEY) === "vu";
 
-let store = null, doc = null, premier = true, connus = new Set(), fini = false, enFinale = false, rejouer = false;
+let store = null, doc = null, premier = true, ouvertConnu = false, connus = new Set(), fini = false, enFinale = false, rejouer = false;
 let root = null, desabo = null, moi = localStorage.getItem(MOI_KEY) || "";
 const $ = (s) => root && root.querySelector(s);
 const nomDe = (id) => (FAMILLE.find((f) => f.id === id) || {}).prenom || "?";
@@ -25,18 +25,23 @@ const calme = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const vibrer = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch {} };
 
 /* ---------- Sons (fabriqués sur place, rien à télécharger) ---------- */
-let ac = null, muet = localStorage.getItem("bucarest-cadeau-muet") === "1", boiteTimer = null, boiteJoue = false;
+let ac = null, maitre = null, muet = localStorage.getItem("bucarest-cadeau-muet") === "1", boiteTimer = null, boiteJoue = false;
 function audio() {
   if (muet) return null;
-  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); } catch { ac = null; }
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== "running") ac.resume().catch(() => {}); } catch { ac = null; }
   return ac;
 }
-function note(f, t, dur, vol = 0.12, type = "sine") {
+function sortie(musique) {
+  if (!musique) return ac.destination;
+  if (!maitre) { maitre = ac.createGain(); maitre.connect(ac.destination); }
+  return maitre;
+}
+function note(f, t, dur, vol = 0.12, type = "sine", musique = false) {
   const a = audio(); if (!a) return;
   const o = a.createOscillator(), g = a.createGain(), at = a.currentTime + t;
   o.type = type; o.frequency.value = f;
   g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-  o.connect(g).connect(a.destination); o.start(at); o.stop(at + dur + 0.05);
+  o.connect(g).connect(sortie(musique)); o.start(at); o.stop(at + dur + 0.05);
 }
 function bruit(t, dur, vol, de, a2) {
   const a = audio(); if (!a) return;
@@ -56,7 +61,7 @@ function boiteAMusique() {
   if (muet || fini || enFinale || !root) { boiteJoue = false; return; }
   boiteJoue = true;
   const temps = 0.24; let t = 0.05;
-  for (const [f, b] of AIR) { note(f, t, 0.9, 0.05); note(f * 2, t, 0.35, 0.012); t += b * temps; }
+  for (const [f, b] of AIR) { note(f, t, 0.9, 0.05, "sine", true); note(f * 2, t, 0.35, 0.012, "sine", true); t += b * temps; }
   boiteTimer = setTimeout(boiteAMusique, (t + 4) * 1000);
 }
 const sonRuban = () => { note(880, 0, 0.12, 0.12, "triangle"); note(1318.5, 0.08, 0.25, 0.1, "triangle"); bruit(0, 0.15, 0.2, 4000, 800); };
@@ -73,13 +78,18 @@ function fanfare() {
   [[523.3,0],[659.3,.12],[784,.24],[1046.5,.36]].forEach(([f, t]) => { note(f, t, 0.5, 0.14, "triangle"); note(f / 2, t, 0.5, 0.05, "sawtooth"); });
   [523.3, 659.3, 784, 1046.5].forEach((f) => { note(f, 0.6, 2.2, 0.08, "triangle"); note(f * 2, 0.6, 1.6, 0.02); });
 }
-function couperMusique() { clearTimeout(boiteTimer); boiteJoue = false; }
+// Les notes de l'air sont déjà programmées : on coupe leur volume maître, et on en refait un neuf pour la suite.
+function couperMusique() {
+  clearTimeout(boiteTimer); boiteJoue = false;
+  if (maitre && ac) { try { maitre.gain.setValueAtTime(0, ac.currentTime); maitre.disconnect(); } catch {} }
+  maitre = null;
+}
 
 /* ---------- Neige, confettis, feux d'artifice (un seul canevas) ---------- */
-let cv = null, cx = null, parts = [], raf = 0;
+let cv = null, cx = null, parts = [], raf = 0, taille = null;
 function ciel() {
   cv = $(".cad-ciel"); cx = cv.getContext("2d");
-  const taille = () => { const r = devicePixelRatio || 1; cv.width = innerWidth * r; cv.height = innerHeight * r; cx.setTransform(r, 0, 0, r, 0, 0); };
+  taille = () => { const r = devicePixelRatio || 1; cv.width = innerWidth * r; cv.height = innerHeight * r; cx.setTransform(r, 0, 0, r, 0, 0); };
   taille(); addEventListener("resize", taille);
   for (let i = 0; i < (calme() ? 25 : 70); i++) parts.push(flocon(true));
   const tour = () => {
@@ -146,15 +156,15 @@ const PAQUET = () => `<svg viewBox="0 0 200 215" aria-hidden="true">
 </svg>`;
 
 const VOYAGE = `<svg viewBox="0 0 320 150" class="cad-carte" aria-hidden="true">
-  <path class="cad-trace" d="M40 112 Q160 -10 280 92" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="3" stroke-dasharray="7 8" stroke-linecap="round"/>
+  <path class="cad-trace" d="M40 112 Q150 -10 255 92" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="3" stroke-dasharray="7 8" stroke-linecap="round"/>
   <g transform="translate(40 112)"><circle r="7" fill="#5fd0ff"/><text y="28" text-anchor="middle">Chez nous</text></g>
-  <g class="cad-arrivee" transform="translate(280 92)"><circle r="9" fill="#f2c14e"/><circle class="cad-pouls" r="9" fill="none" stroke="#f2c14e" stroke-width="3"/><text y="32" text-anchor="middle">?</text></g>
+  <g class="cad-arrivee" transform="translate(255 92)"><circle r="9" fill="#f2c14e"/><circle class="cad-pouls" r="9" fill="none" stroke="#f2c14e" stroke-width="3"/><text y="32" text-anchor="middle">?</text></g>
 </svg>`;
 
 /* ---------- Écran ---------- */
 export function montrerCadeau(opts = {}) {
   if (root) return;
-  rejouer = !!opts.rejouer; fini = false; enFinale = false; premier = true; connus = new Set(); parts = [];
+  rejouer = !!opts.rejouer; fini = false; enFinale = false; premier = true; ouvertConnu = false; connus = new Set(); parts = [];
   if (!rejouer) document.title = "🎁 Un cadeau pour vous";
   root = document.createElement("div");
   root.className = "cad"; root.setAttribute("role", "dialog"); root.setAttribute("aria-label", "Un cadeau de Noël");
@@ -183,6 +193,8 @@ export function montrerCadeau(opts = {}) {
     </div>`;
   document.body.append(root);
   document.documentElement.classList.add("cad-ouvert");
+  root.addEventListener("pointerdown", () => audio(), { passive: true });
+  if (rejouer) audio();
   ciel();
   $(".cad-son").onclick = () => {
     muet = !muet; localStorage.setItem("bucarest-cadeau-muet", muet ? "1" : "0"); $(".cad-son").textContent = muet ? "🔇" : "🔊";
@@ -197,7 +209,8 @@ export function montrerCadeau(opts = {}) {
 export function brancherCadeau(s) {
   store = s;
   if (!root || rejouer || desabo) return;
-  desabo = store.sub("jeu", (arr) => { doc = arr.find((d) => d.id === DOC) || null; recu(); });
+  desabo = store.sub("jeu", (arr) => { doc = arr.find((d) => d.id === DOC) || null; recu(); },
+    () => annonce("Le cadeau n'arrive pas à se connecter : vérifiez le réseau, puis rechargez la page."));
 }
 
 export function rejouerCadeau() { montrerCadeau({ rejouer: true }); }
@@ -212,9 +225,12 @@ function recu() {
     annonce(id === moi ? "Tu as tiré ton ruban ! 🎀" : `${nomDe(id)} a tiré son ruban ! 🎀`);
     sonRuban(); vibrer(id === moi ? [30, 30, 60] : 40);
   }
-  if (ouvert && !enFinale) {
-    if (premier) { premier = false; dessiner(); $(".cad-regle").textContent = "Le paquet a déjà été ouvert… Touche-le pour voir !"; return; }
-    premier = false; dessiner(); setTimeout(finale, nouveaux.length ? 900 : 200); return;
+  if (ouvert && !ouvertConnu && !enFinale) {
+    ouvertConnu = true;
+    // Ouvert il y a moins de 10 min (téléphone rechargé pendant le grand moment) : on joue la finale tout de suite.
+    const recent = Date.now() - Number(doc.ouvert) < 10 * 60 * 1000;
+    if (premier && !recent) { premier = false; dessiner(); $(".cad-regle").textContent = "Le paquet a déjà été ouvert… Touche-le pour voir !"; return; }
+    premier = false; dessiner(); plus(nouveaux.length ? 900 : 300, finale); return;
   }
   premier = false;
   dessiner();
@@ -244,10 +260,9 @@ function dessiner() {
   bas.innerHTML = `${aide}<div class="cad-noms">${FAMILLE.map((f) => {
     const fait = t.includes(f.id) || ouvert;
     return `<button type="button" class="cad-nom${f.id === moi ? " moi" : ""}${fait ? " fait" : ""}" data-p="${f.id}" style="--c:${f.c}" aria-pressed="${f.id === moi}">${fait ? "✅" : "🎀"} ${f.prenom}</button>`;
-  }).join("")}</div>${moi && !ouvert ? `<p class="cad-petit">${f2(moi)}</p>` : ""}`;
+  }).join("")}</div>${moi && !ouvert && !t.includes(moi) ? `<p class="cad-petit">Pas toi ? Touche ton prénom.</p>` : ""}`;
   bas.querySelectorAll(".cad-nom").forEach((b) => (b.onclick = () => choisir(b.dataset.p)));
 }
-const f2 = () => "Pas toi ? Touche ton prénom.";
 const liste = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " et " + a[a.length - 1]);
 
 function choisir(id) {
@@ -268,7 +283,7 @@ function brancherPaquet() {
     // Porte de secours de Damien : appui long = ouvrir même s'il manque quelqu'un (pas de réseau, téléphone oublié…).
     appui = setTimeout(() => { appui = 0; secours(); }, 1600);
   });
-  const lacher = () => { clearTimeout(appui); appui = 0; };
+  const lacher = () => { if (appui === 0 && Date.now() - dernierSecours < 4000) dernierSecours = Date.now(); clearTimeout(appui); appui = 0; };
   p.addEventListener("pointerup", lacher); p.addEventListener("pointercancel", lacher); p.addEventListener("pointerleave", lacher);
   p.addEventListener("click", toucher);
 }
@@ -312,10 +327,12 @@ async function secours() {
   if (rejouer || enFinale || !store || (doc && doc.ouvert) || moi !== "damien") return;
   dernierSecours = Date.now();
   vibrer(80);
-  if (!confirm("Ouvrir le cadeau sans attendre tout le monde ?")) return;
+  const ok = confirm("Ouvrir le cadeau sans attendre tout le monde ?");
+  dernierSecours = Date.now();
+  if (!ok) return;
   try {
     await enTemps(store.update("jeu", DOC, (cur) => (cur && cur.ouvert ? null : { type: "cadeau", ouvert: Date.now(), secours: true })));
-  } catch (e) { console.warn(e); annonce("Pas de réseau… réessaie !"); }
+  } catch (e) { console.warn(e); finale(); } // pas de réseau : au moins ce téléphone l'ouvre
 }
 
 /* ---------- Le grand moment ---------- */
@@ -354,7 +371,7 @@ function chauves(x, y) {
     const b = document.createElement("span");
     b.className = "cad-bat"; b.textContent = "🦇";
     const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4, d = 260 + Math.random() * 380;
-    b.style.left = x + "px"; b.style.top = y + "px";
+    b.style.left = x + (Math.random() - 0.5) * 120 + "px"; b.style.top = y + (Math.random() - 0.5) * 60 + "px";
     b.style.setProperty("--dx", Math.cos(a) * d + "px"); b.style.setProperty("--dy", Math.sin(a) * d - 120 + "px");
     b.style.fontSize = 22 + Math.random() * 26 + "px"; b.style.animationDelay = Math.random() * 0.35 + "s";
     root.append(b); setTimeout(() => b.remove(), 2600);
@@ -374,7 +391,7 @@ function vol() {
     const ang = (Math.atan2(pt2.y - pt.y, pt2.x - pt.x) * 180) / Math.PI;
     avion.style.transform = `translate(${r.left - svg.parentElement.getBoundingClientRect().left + pt.x * sc}px, ${r.top - svg.parentElement.getBoundingClientRect().top + pt.y * sc}px) translate(-50%,-50%) rotate(${ang + 45}deg)`;
     if (k < 1) requestAnimationFrame(pas);
-    else { const t = svg.querySelector(".cad-arrivee text"); t.textContent = "Bucarest"; svg.querySelector(".cad-arrivee").classList.add("la"); confettis(r.left + 280 * sc, r.top + 92 * sc, 40); note(1568, 0, 0.4, 0.1, "triangle"); }
+    else { const t = svg.querySelector(".cad-arrivee text"); t.textContent = "Bucarest"; svg.querySelector(".cad-arrivee").classList.add("la"); confettis(r.left + 255 * sc, r.top + 92 * sc, 40); note(1568, 0, 0.4, 0.1, "triangle"); }
   };
   requestAnimationFrame(pas);
 }
@@ -385,6 +402,8 @@ function fermer() {
   couperMusique();
   if (desabo) { try { desabo(); } catch {} desabo = null; }
   cancelAnimationFrame(raf);
+  if (taille) { removeEventListener("resize", taille); taille = null; }
+  if (ac) { try { ac.close(); } catch {} ac = null; maitre = null; }
   document.documentElement.classList.remove("cad-ouvert");
   document.title = TITRE_CARNET;
   const r = root; root = null; parts = [];
@@ -445,7 +464,7 @@ html.cad-ouvert,html.cad-ouvert body{overflow:hidden}
 @keyframes cad-tourne{to{transform:rotate(360deg)}}
 .cad.boum{background:radial-gradient(ellipse at 50% 35%,#5a2a8a 0%,#1a1250 50%,#060820 100%);transition:background 1.5s}
 .cad-bat{position:fixed;z-index:5;pointer-events:none;animation:cad-bat 2.2s cubic-bezier(.2,.7,.4,1) forwards;filter:brightness(.25)}
-@keyframes cad-bat{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}15%{opacity:1}100%{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.2);opacity:0}}
+@keyframes cad-bat{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}25%{opacity:1}100%{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.2);opacity:0}}
 .cad-voyage{position:absolute;left:50%;top:50%;width:min(92vw,520px);transform:translate(-50%,-50%);animation:cad-entre .6s ease-out;transition:transform .8s cubic-bezier(.5,0,.3,1),opacity .8s}
 .cad-voyage.monte{transform:translate(-50%,-50%) translateY(-34vh) scale(.62);opacity:.85}
 @keyframes cad-entre{from{opacity:0;transform:translate(-50%,-50%) scale(.8)}}
@@ -462,7 +481,7 @@ html.cad-ouvert,html.cad-ouvert body{overflow:hidden}
 .cad-ville span{display:inline-block;animation:cad-lettre .55s cubic-bezier(.3,1.8,.5,1) both;animation-delay:calc(.35s + var(--i) * .09s)}
 @keyframes cad-lettre{0%{transform:translateY(-60px) scale(.3) rotate(-25deg);opacity:0}100%{transform:none;opacity:1}}
 .cad-dates{margin:6px 0 0;font:800 clamp(22px,6.5vw,32px)/1.1 Fraunces,Georgia,serif;animation:cad-pop .6s 1.4s both}
-.cad-pays{margin:0;font-size:17px;color:#e8dcff;animation:cad-pop .6s 2.1s both}
+.cad-pays{margin:0;font-size:17px;text-wrap:balance;color:#e8dcff;animation:cad-pop .6s 2.1s both}
 .cad-go{margin-top:18px;min-height:56px;padding:0 26px;border-radius:999px;border:0;background:#f2c14e;color:#13203f;font:800 18px/1 "Work Sans",sans-serif;box-shadow:0 8px 30px rgba(242,193,78,.45);animation:cad-pop .6s both,cad-respire 2s 1s ease-in-out infinite}
 @keyframes cad-respire{50%{transform:scale(1.05)}}
 @media (prefers-reduced-motion: reduce){.cad-rayons{animation:none!important}.cad-paquet svg{animation:none!important}}
