@@ -2,6 +2,7 @@ import { FIREBASE, VAPID_PUBLIC } from "./config.js";
 import { bandeau, DEFAUTS, TRAJETS } from "./alertes-commun.js";
 import { openStore, COLLS, ESSENTIELLES } from "./store.js";
 import { initJeux, vJeux, overlayJeu, actJeu, submitJeu, semerChasse } from "./jeux.js";
+import { cadeauVu, montrerCadeau, brancherCadeau, rejouerCadeau } from "./cadeau.js";
 
 /* ---------- Petits outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -51,7 +52,7 @@ function toast(msg) {
 }
 
 /* ---------- État ---------- */
-const APP_VERSION = "v20"; // la même que VERSION dans sw.js : affichée dans les Réglages pour savoir si un téléphone est à jour
+const APP_VERSION = "v21"; // la même que VERSION dans sw.js : affichée dans les Réglages pour savoir si un téléphone est à jour
 const S = { reglages: [], jours: [], etapes: [], infos: [], valise: [], depenses: [], jeu: [], chasse: [] };
 const loaded = new Set();
 let store = null;
@@ -72,15 +73,19 @@ function readCode() {
 async function start() {
   code = readCode();
   if (!code) return welcome();
+  // Le cadeau de Noël passe avant le carnet, tant que ce téléphone ne l'a pas ouvert.
+  const cadeau = !cadeauVu();
+  if (cadeau) montrerCadeau(); else document.title = "Bucarest en famille";
   try {
     store = await openStore(FIREBASE, code);
   } catch (e) {
     console.error(e);
-    document.body.innerHTML = `<main class="welcome"><div class="box"><h1>Bucarest en famille</h1>
+    document.body.innerHTML = `<main class="welcome"><div class="box"><h1>${cadeau ? "🎁" : "Bucarest en famille"}</h1>
       <p>L'appli n'a pas pu démarrer. Ouvrez-la une première fois avec du réseau, puis réessayez.</p>
       <button class="btn primary" type="button" onclick="location.reload()">Réessayer</button></div></main>`;
     return;
   }
+  if (cadeau) brancherCadeau(store);
   initJeux({ S, store: () => store, esc, toast, uid, openDialog, render, edit: () => edit });
   store.onError = (e) => { console.error(e); lastError = (e && e.code === "permission-denied") ? "Accès refusé : vérifiez le lien famille." : "Problème de synchronisation : " + (e && e.message || e); render(); };
   // Une collection refusée compte quand même comme chargée (liste vide) ; son erreur reste affichée tant qu'elle ne répond pas.
@@ -388,6 +393,7 @@ function vReglages() {
     <p class="hint">Toute personne qui a ce lien peut voir et modifier le carnet. Ne l'envoyez qu'à vous quatre.</p>
     <div class="row"><button class="btn primary" type="button" data-act="share">Envoyer le lien</button><button class="btn" type="button" data-act="copy">Copier le lien</button></div>
     <p class="hint" style="margin-top:8px;word-break:break-all">Code famille : <b>${esc(code)}</b></p>
+    <p style="margin-top:12px"><button class="btn" type="button" data-act="revoir-cadeau">🎁 Revoir le cadeau</button></p>
     <p class="hint" style="margin-top:8px">Version de l'appli : <b>${APP_VERSION}</b></p>
     <h3 class="g">Installer l'appli sur le téléphone</h3>
     <div class="cards">
@@ -596,6 +602,7 @@ document.addEventListener("click", (e) => {
   const a = e.target.closest("[data-act]"); if (!a) return;
   const id = a.dataset.id, act = a.dataset.act;
   if (actJeu(act, a)) return;
+  if (act === "revoir-cadeau") { rejouerCadeau(); return; }
   if (act === "theme") {
     vamp = !vamp; localStorage.setItem("bucarest-theme", vamp ? "vampire" : "normal");
     applyTheme(true); toast(vamp ? "🦇 Bienvenue dans la nuit…" : "☀️ Retour au grand jour"); render();
