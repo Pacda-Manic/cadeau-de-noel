@@ -187,7 +187,7 @@ export function montrerCadeau(opts = {}) {
         <p class="cad-on">On part à</p>
         <h2 class="cad-ville" aria-label="Bucarest !">${[..."BUCAREST"].map((l, i) => `<span style="--i:${i}">${l}</span>`).join("")}<span style="--i:8">&nbsp;!</span></h2>
         <p class="cad-dates">19 → 22 avril 2027</p>
-        <p class="cad-pays">Au pays de Dracula 🧛 et de Mercredi 🖤</p>
+        <p class="cad-pays">Au pays de Dracula 🧛 et de Wednesday Addams 🖤</p>
         <button class="cad-go" type="button" hidden>${rejouer ? "Fermer" : "Ouvrir le carnet de voyage ✈️"}</button>
       </div>
     </div>`;
