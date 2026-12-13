@@ -1,5 +1,5 @@
 // Le cadeau de Noël : avant le carnet, un paquet fermé par 4 rubans, un par personne.
-// Chacun tire le sien sur son téléphone ; tout le monde le voit en direct (document jeu/cadeau).
+// Chacun tire le sien sur son téléphone ; tout le monde le voit en direct (document jeu/cadeau). Pas d'ouverture forcée : il faut les 4.
 // Au 4e ruban, le paquet s'ouvre sur tous les téléphones : « On part à Bucarest ! ».
 // Ce téléphone ne le revoit plus ensuite (localStorage), sauf par « Revoir le cadeau » dans les Réglages.
 
@@ -274,23 +274,14 @@ function choisir(id) {
 }
 
 /* ---------- Toucher le paquet ---------- */
-let appui = 0, envoi = false;
+let envoi = false;
 function brancherPaquet() {
   const p = $(".cad-paquet");
   p.addEventListener("contextmenu", (e) => e.preventDefault());
-  p.addEventListener("pointerdown", () => {
-    clearTimeout(appui);
-    // Porte de secours de Damien : appui long = ouvrir même s'il manque quelqu'un (pas de réseau, téléphone oublié…).
-    appui = setTimeout(() => { appui = 0; secours(); }, 1600);
-  });
-  const lacher = () => { if (appui === 0 && Date.now() - dernierSecours < 4000) dernierSecours = Date.now(); clearTimeout(appui); appui = 0; };
-  p.addEventListener("pointerup", lacher); p.addEventListener("pointercancel", lacher); p.addEventListener("pointerleave", lacher);
   p.addEventListener("click", toucher);
 }
 
-let dernierSecours = 0;
 function toucher() {
-  if (Date.now() - dernierSecours < 800) return; // le clic qui suit un appui long
   if (enFinale) return;
   audio();
   if (!boiteJoue && !fini) boiteAMusique();
@@ -322,18 +313,6 @@ async function tirer() {
   } finally { envoi = false; }
 }
 const enTemps = (pr) => Promise.race([pr, new Promise((_, ko) => setTimeout(() => ko(new Error("délai")), 9000))]);
-
-async function secours() {
-  if (rejouer || enFinale || !store || (doc && doc.ouvert) || moi !== "damien") return;
-  dernierSecours = Date.now();
-  vibrer(80);
-  const ok = confirm("Ouvrir le cadeau sans attendre tout le monde ?");
-  dernierSecours = Date.now();
-  if (!ok) return;
-  try {
-    await enTemps(store.update("jeu", DOC, (cur) => (cur && cur.ouvert ? null : { type: "cadeau", ouvert: Date.now(), secours: true })));
-  } catch (e) { console.warn(e); finale(); } // pas de réseau : au moins ce téléphone l'ouvre
-}
 
 /* ---------- Le grand moment ---------- */
 function finale() {

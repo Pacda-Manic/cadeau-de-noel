@@ -52,7 +52,7 @@ function toast(msg) {
 }
 
 /* ---------- État ---------- */
-const APP_VERSION = "v22"; // la même que VERSION dans sw.js : affichée dans les Réglages pour savoir si un téléphone est à jour
+const APP_VERSION = "v23"; // la même que VERSION dans sw.js : affichée dans les Réglages pour savoir si un téléphone est à jour
 const S = { reglages: [], jours: [], etapes: [], infos: [], valise: [], depenses: [], jeu: [], chasse: [] };
 const loaded = new Set();
 let store = null;
