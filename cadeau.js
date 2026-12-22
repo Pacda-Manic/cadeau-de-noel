@@ -13,10 +13,38 @@ const VU_KEY = "bucarest-cadeau";
 const MOI_KEY = "bucarest-cadeau-moi";
 const TITRE_CARNET = "Bucarest en famille";
 const DOC = "cadeau";
+const REGLE = "Il faut être 4 pour l'ouvrir : chacun tire son ruban.";
 
 export const cadeauVu = () => localStorage.getItem(VU_KEY) === "vu";
 
-let store = null, doc = null, premier = true, ouvertConnu = false, connus = new Set(), fini = false, enFinale = false, rejouer = false;
+// Avant l'ouverture, rien ne doit dire « Bucarest » : le manifeste ferait apparaître « Installer Bucarest en famille » dans Chrome.
+export function montrerNom() {
+  document.title = TITRE_CARNET;
+  if (document.querySelector('link[rel="manifest"]')) return;
+  const m = document.createElement("meta"); m.name = "apple-mobile-web-app-title"; m.content = "Bucarest";
+  const l = document.createElement("link"); l.rel = "manifest"; l.href = "manifest.webmanifest";
+  document.head.append(m, l);
+}
+
+// L'écran reste allumé pendant qu'on attend les autres (le téléphone libère le verrou tout seul quand la page est cachée).
+let veille = null;
+async function garderAllume() {
+  if (veille || !root || !navigator.wakeLock) return;
+  try {
+    const v = await navigator.wakeLock.request("screen");
+    if (!root || veille) { v.release().catch(() => {}); return; }
+    veille = v; v.addEventListener("release", () => { if (veille === v) veille = null; });
+  } catch {}
+}
+// Page cachée : la musique se tait. De retour : elle reprend, et l'écran reste de nouveau allumé.
+let reprendre = false;
+document.addEventListener("visibilitychange", () => {
+  if (!root) return;
+  if (document.visibilityState === "hidden") { reprendre = boiteJoue; couperMusique(); if (ac) ac.suspend().catch(() => {}); }
+  else { if (ac && !muet) ac.resume().catch(() => {}); if (reprendre) boiteAMusique(); reprendre = false; garderAllume(); }
+});
+
+let store = null, doc = null, premier = true, ouvertConnu = false, connus = new Set(), fini = false, enFinale = false, rejouer = false, ancien = false;
 let root = null, desabo = null, moi = localStorage.getItem(MOI_KEY) || "";
 const $ = (s) => root && root.querySelector(s);
 const nomDe = (id) => (FAMILLE.find((f) => f.id === id) || {}).prenom || "?";
@@ -27,7 +55,7 @@ const vibrer = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch
 /* ---------- Sons (fabriqués sur place, rien à télécharger) ---------- */
 let ac = null, maitre = null, muet = localStorage.getItem("bucarest-cadeau-muet") === "1", boiteTimer = null, boiteJoue = false;
 function audio() {
-  if (muet) return null;
+  if (muet || document.hidden) return null;
   try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== "running") ac.resume().catch(() => {}); } catch { ac = null; }
   return ac;
 }
@@ -92,13 +120,21 @@ function ciel() {
   taille = () => { const r = devicePixelRatio || 1; cv.width = innerWidth * r; cv.height = innerHeight * r; cx.setTransform(r, 0, 0, r, 0, 0); };
   taille(); addEventListener("resize", taille);
   for (let i = 0; i < (calme() ? 25 : 70); i++) parts.push(flocon(true));
-  const tour = () => {
-    if (!root) return;
-    cx.clearRect(0, 0, innerWidth, innerHeight);
+  // Toujours 60 pas par seconde, même sur un écran à 120 Hz (sinon neige et confettis vont deux fois trop vite).
+  const PAS = 1000 / 60; let avant = performance.now(), reste = 0;
+  const pas = () => {
     parts = parts.filter((p) => p.vie > 0);
     for (const p of parts) {
       p.x += p.vx; p.y += p.vy; p.vy += p.g; p.vx *= p.fr; p.vy *= p.fr === 1 ? 1 : 0.985; p.vie--; p.r += p.vr || 0;
       if (p.k === "f") { p.x += Math.sin((p.y + p.ph) / 40) * 0.4; if (p.y > innerHeight + 10) Object.assign(p, flocon(false)); }
+    }
+  };
+  const tour = (t) => {
+    if (!root) return;
+    reste += Math.max(0, Math.min(100, t - avant)); avant = t;
+    while (reste > PAS / 2) { pas(); reste -= PAS; }
+    cx.clearRect(0, 0, innerWidth, innerHeight);
+    for (const p of parts) {
       cx.globalAlpha = Math.max(0, Math.min(1, p.vie / 40)) * (p.a || 1);
       cx.fillStyle = p.c;
       if (p.k === "c") { cx.save(); cx.translate(p.x, p.y); cx.rotate(p.r); cx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); cx.restore(); }
@@ -164,7 +200,7 @@ const VOYAGE = `<svg viewBox="0 0 320 150" class="cad-carte" aria-hidden="true">
 /* ---------- Écran ---------- */
 export function montrerCadeau(opts = {}) {
   if (root) return;
-  rejouer = !!opts.rejouer; fini = false; enFinale = false; premier = true; ouvertConnu = false; connus = new Set(); parts = [];
+  rejouer = !!opts.rejouer; fini = false; enFinale = false; premier = true; ouvertConnu = false; ancien = false; connus = new Set(); parts = [];
   if (!rejouer) document.title = "🎁 Un cadeau pour vous";
   root = document.createElement("div");
   root.className = "cad"; root.setAttribute("role", "dialog"); root.setAttribute("aria-label", "Un cadeau de Noël");
@@ -177,7 +213,7 @@ export function montrerCadeau(opts = {}) {
       <div class="cad-haut">
         <p class="cad-sur">Joyeux Noël !</p>
         <h1>Un cadeau pour la famille</h1>
-        <p class="cad-regle">Il faut être 4 pour l'ouvrir : chacun tire son ruban.</p>
+        <p class="cad-regle">${REGLE}</p>
       </div>
       <button class="cad-paquet" type="button" aria-label="Le paquet">${PAQUET()}</button>
       <p class="cad-nouvelle" aria-live="polite"></p>
@@ -193,7 +229,8 @@ export function montrerCadeau(opts = {}) {
     </div>`;
   document.body.append(root);
   document.documentElement.classList.add("cad-ouvert");
-  root.addEventListener("pointerdown", () => audio(), { passive: true });
+  root.addEventListener("pointerdown", () => { audio(); garderAllume(); }, { passive: true });
+  garderAllume();
   if (rejouer) audio();
   ciel();
   $(".cad-son").onclick = () => {
@@ -221,6 +258,10 @@ function recu() {
   const nouveaux = premier ? [] : t.filter((id) => !connus.has(id));
   connus = new Set(t);
   const ouvert = !!(doc && doc.ouvert);
+  if (!ouvert) { // cadeau remis à zéro après un essai
+    if (ancien) $(".cad-regle").textContent = REGLE;
+    ouvertConnu = ancien = false;
+  }
   for (const id of nouveaux) {
     annonce(id === moi ? "Tu as tiré ton ruban ! 🎀" : `${nomDe(id)} a tiré son ruban ! 🎀`);
     sonRuban(); vibrer(id === moi ? [30, 30, 60] : 40);
@@ -229,11 +270,18 @@ function recu() {
     ouvertConnu = true;
     // Ouvert il y a moins de 10 min (téléphone rechargé pendant le grand moment) : on joue la finale tout de suite.
     const recent = Date.now() - Number(doc.ouvert) < 10 * 60 * 1000;
-    if (premier && !recent) { premier = false; dessiner(); $(".cad-regle").textContent = "Le paquet a déjà été ouvert… Touche-le pour voir !"; return; }
+    if (premier && !recent) { premier = false; ancien = true; dessiner(); $(".cad-regle").textContent = "Le paquet a déjà été ouvert… Touche-le pour voir !"; return; }
     premier = false; dessiner(); plus(nouveaux.length ? 900 : 300, finale); return;
   }
   premier = false;
   dessiner();
+}
+
+// Paquet ouvert depuis longtemps (appli réinstallée, nouveau téléphone) : on peut aller droit au carnet.
+function dejaOuvert() {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "cad-direct"; b.textContent = "Aller directement au carnet"; b.onclick = fermer;
+  $(".cad-bas").append(b);
 }
 
 function annonce(txt) {
@@ -250,6 +298,7 @@ function dessiner() {
   p.classList.remove("n1", "n2", "n3", "n4"); if (t.length) p.classList.add("n" + Math.min(4, ouvert ? 4 : t.length));
   const bas = $(".cad-bas");
   if (rejouer) { bas.innerHTML = ""; return; }
+  if (ouvert && ancien) { bas.innerHTML = ""; dejaOuvert(); return; }
   const restent = FAMILLE.filter((f) => !t.includes(f.id));
   let aide;
   if (ouvert) aide = "";
@@ -384,7 +433,8 @@ function fermer() {
   if (taille) { removeEventListener("resize", taille); taille = null; }
   if (ac) { try { ac.close(); } catch {} ac = null; maitre = null; }
   document.documentElement.classList.remove("cad-ouvert");
-  document.title = TITRE_CARNET;
+  montrerNom();
+  if (veille) { veille.release().catch(() => {}); veille = null; }
   const r = root; root = null; parts = [];
   r.classList.add("sort"); setTimeout(() => r.remove(), 600);
   scrollTo(0, 0);
@@ -403,7 +453,7 @@ html.cad-ouvert,html.cad-ouvert body{overflow:hidden}
 .cad-sur{margin:0;font:600 15px/1 "Work Sans",sans-serif;letter-spacing:.2em;text-transform:uppercase;color:#f2c14e}
 .cad h1{font:800 clamp(28px,8vw,44px)/1.05 Fraunces,Georgia,serif;margin:8px 0 6px;letter-spacing:-.02em;text-shadow:0 2px 18px rgba(0,0,0,.5)}
 .cad-regle{margin:0;color:#cfdaff;font-size:16px}
-.cad-paquet{background:none;border:0;padding:0;width:min(68vw,290px);aspect-ratio:200/215;cursor:pointer;touch-action:manipulation;filter:drop-shadow(0 0 28px rgba(242,193,78,.25));transition:transform .6s,opacity .6s}
+.cad-paquet{background:none;border:0;padding:0;flex:none;width:min(68vw,290px,max(110px,(100vh - 430px)*.93));width:min(68vw,290px,max(110px,(100dvh - 430px)*.93));aspect-ratio:200/215;cursor:pointer;touch-action:manipulation;filter:drop-shadow(0 0 28px rgba(242,193,78,.25));transition:transform .6s,opacity .6s}
 .cad-paquet svg{width:100%;height:100%;overflow:visible;display:block}
 .cad-paquet:focus-visible{outline:3px solid #f2c14e;outline-offset:6px;border-radius:16px}
 .cad-paquet.hop{animation:cad-hop .35s ease-out}
@@ -433,6 +483,7 @@ html.cad-ouvert,html.cad-ouvert body{overflow:hidden}
 .cad-nom.moi{background:var(--c);color:#13203f}
 .cad-nom.fait{opacity:.75}
 .cad-petit{margin:0;font-size:13px;color:#9fb0e0}
+.cad-direct{background:none;border:0;color:#cfdaff;font:600 16px "Work Sans",sans-serif;text-decoration:underline;min-height:44px;padding:0 12px}
 .cad-flash{position:absolute;inset:0;z-index:4;background:#fff;opacity:0;pointer-events:none}
 .cad.boum .cad-flash{animation:cad-flash .9s ease-out}
 @keyframes cad-flash{0%{opacity:.95}100%{opacity:0}}
@@ -463,5 +514,10 @@ html.cad-ouvert,html.cad-ouvert body{overflow:hidden}
 .cad-pays{margin:0;font-size:17px;text-wrap:balance;color:#e8dcff;animation:cad-pop .6s 2.1s both}
 .cad-go{margin-top:18px;min-height:56px;padding:0 26px;border-radius:999px;border:0;background:#f2c14e;color:#13203f;font:800 18px/1 "Work Sans",sans-serif;box-shadow:0 8px 30px rgba(242,193,78,.45);animation:cad-pop .6s both,cad-respire 2s 1s ease-in-out infinite}
 @keyframes cad-respire{50%{transform:scale(1.05)}}
+/* Écrans courts (petit iPhone, barres du navigateur) : tout doit tenir, surtout les 4 prénoms. */
+@media (max-height:740px){.cad-scene{gap:6px;padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:calc(12px + env(safe-area-inset-bottom))}.cad-sur{font-size:12px}.cad h1{font-size:clamp(20px,6.4vw,30px);margin:4px 0}.cad-regle{font-size:14px}.cad-nouvelle{font-size:17px;min-height:24px;margin:0}.cad-aide{font-size:15px}.cad-bas{gap:6px}.cad-nom{min-height:44px}
+.cad-paquet{width:min(68vw,290px,max(110px,(100vh - 340px)*.93));width:min(68vw,290px,max(110px,(100dvh - 340px)*.93))}}
+/* Téléphone couché : on peut faire défiler. */
+@media (max-height:480px){.cad-scene{overflow-y:auto;justify-content:flex-start;justify-content:safe center}}
 @media (prefers-reduced-motion: reduce){.cad-rayons{animation:none!important}.cad-paquet svg{animation:none!important}}
 `;

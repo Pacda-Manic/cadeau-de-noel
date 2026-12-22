@@ -2,7 +2,7 @@ import { FIREBASE, VAPID_PUBLIC } from "./config.js";
 import { bandeau, DEFAUTS, TRAJETS } from "./alertes-commun.js";
 import { openStore, COLLS, ESSENTIELLES } from "./store.js";
 import { initJeux, vJeux, overlayJeu, actJeu, submitJeu, semerChasse } from "./jeux.js";
-import { cadeauVu, montrerCadeau, brancherCadeau, rejouerCadeau } from "./cadeau.js";
+import { cadeauVu, montrerCadeau, brancherCadeau, rejouerCadeau, montrerNom } from "./cadeau.js";
 
 /* ---------- Petits outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -52,7 +52,7 @@ function toast(msg) {
 }
 
 /* ---------- État ---------- */
-const APP_VERSION = "v24"; // la même que VERSION dans sw.js : affichée dans les Réglages pour savoir si un téléphone est à jour
+const APP_VERSION = "v25"; // la même que VERSION dans sw.js : affichée dans les Réglages pour savoir si un téléphone est à jour
 const S = { reglages: [], jours: [], etapes: [], infos: [], valise: [], depenses: [], jeu: [], chasse: [] };
 const loaded = new Set();
 let store = null;
@@ -75,7 +75,7 @@ async function start() {
   if (!code) return welcome();
   // Le cadeau de Noël passe avant le carnet, tant que ce téléphone ne l'a pas ouvert.
   const cadeau = !cadeauVu();
-  if (cadeau) montrerCadeau(); else document.title = "Bucarest en famille";
+  if (cadeau) montrerCadeau(); else montrerNom();
   try {
     store = await openStore(FIREBASE, code);
   } catch (e) {
@@ -108,7 +108,7 @@ async function trySeed() {
 
 function welcome() {
   document.body.innerHTML = `<main class="welcome"><div class="box">
-    <h1>Bucarest en famille</h1>
+    <h1>${cadeauVu() ? "Bucarest en famille" : "Carnet de famille"}</h1>
     <p>Pour ouvrir le carnet, collez ici le lien ou le code famille qu'on vous a envoyé.</p>
     <input id="w-code" placeholder="Lien ou code famille" autocomplete="off" autocapitalize="off" spellcheck="false">
     <button class="btn primary" id="w-go" type="button">Ouvrir le carnet</button>
@@ -155,7 +155,12 @@ function saveForms() {
   const out = {};
   document.querySelectorAll("#app form[data-form]").forEach((f) => {
     const v = {};
-    for (const el of f.elements) if (el.name && el.type !== "submit") v[el.name] = el.type === "checkbox" ? el.checked : el.value;
+    for (const el of f.elements) {
+      if (!el.name || el.type === "submit") continue;
+      // Une liste laissée sur son choix de départ n'est pas gardée (le jour proposé doit suivre la date) ; un choix fait à la main, oui.
+      if (el.tagName === "SELECT") { const d = [...el.options].find((o) => o.defaultSelected) || el.options[0]; if (!d || d.value === el.value) continue; }
+      v[el.name] = el.type === "checkbox" ? el.checked : el.value;
+    }
     out[f.dataset.form] = v;
   });
   return out;
@@ -164,7 +169,7 @@ function restoreForms(saved) {
   for (const [k, v] of Object.entries(saved)) {
     const f = document.querySelector(`#app form[data-form="${k}"]`);
     if (!f || k === "reglages" || k === "alertes") continue; // les réglages se réaffichent avec les valeurs enregistrées
-    for (const [n, val] of Object.entries(v)) { const el = f.elements[n]; if (el && el.type === "checkbox") { if (k === "killer-start" || k === "quiz-start") el.checked = val; } else if (el && val !== "") el.value = val; }
+    for (const [n, val] of Object.entries(v)) { const el = f.elements[n]; if (el && el.type === "checkbox") { if (k === "killer-start" || k === "quiz-start") el.checked = val; } else if (el && (val !== "" || el.tagName === "SELECT")) el.value = val; }
     if (v.devise) { f.querySelectorAll("[data-devise]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.devise === v.devise)); conv(f); }
   }
 }
@@ -581,7 +586,10 @@ function swap(id, dirn) {
 
 async function shareLink() {
   const link = location.origin + location.pathname + "#f=" + code;
-  if (navigator.share) { try { await navigator.share({ title: "Bucarest en famille", text: "Notre carnet de voyage, à installer sur le téléphone :", url: link }); return; } catch (e) { if (e.name === "AbortError") return; } }
+  // Tant que le cadeau n'est pas ouvert, le message ne dit rien du voyage.
+  const ouvert = S.jeu.some((d) => d.id === "cadeau" && d.ouvert);
+  const msg = ouvert ? { title: "Bucarest en famille", text: "Notre carnet de voyage, à installer sur le téléphone :" } : { title: "🎁 Un cadeau pour vous", text: "🎁 Un cadeau pour vous :" };
+  if (navigator.share) { try { await navigator.share({ ...msg, url: link }); return; } catch (e) { if (e.name === "AbortError") return; } }
   copyLink();
 }
 async function copyLink() {
@@ -656,6 +664,7 @@ document.addEventListener("submit", (e) => {
     f.libelle.value = ""; f.montant.value = ""; conv(f); f.libelle.blur(); f.montant.blur(); toast(Vt("Dépense ajoutée", "🩸 Tribut versé"));
   } else if (kind === "reglages") {
     const t = num(fd.taux); if (!t || t <= 0) return toast("Taux illisible");
+    for (const k of ["budget", "dejaPaye"]) if (fd[k].trim() && num(fd[k]) === null) return toast("Montant illisible : écrivez par exemple 300");
     store.patch("reglages", "general", { taux: t, budget: num(fd.budget) || 0, dejaPaye: num(fd.dejaPaye) || 0 });
     document.activeElement?.blur(); toast(Vt("Enregistré", "🩸 Scellé dans le sang"));
   } else if (kind === "alertes") {
