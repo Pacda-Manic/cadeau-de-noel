@@ -52,7 +52,7 @@ function toast(msg) {
 }
 
 /* ---------- État ---------- */
-const APP_VERSION = "v28"; // la même que VERSION dans sw.js : affichée dans les Réglages pour savoir si un téléphone est à jour
+const APP_VERSION = "v29"; // la même que VERSION dans sw.js : affichée dans les Réglages pour savoir si un téléphone est à jour
 const S = { reglages: [], jours: [], etapes: [], infos: [], valise: [], depenses: [], jeu: [], chasse: [], alertes: [] };
 const loaded = new Set();
 let store = null;
@@ -734,9 +734,13 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
   // Notification touchée alors que l'appli était déjà ouverte : on remonte en haut, là où le message s'affiche.
   navigator.serviceWorker.addEventListener("message", (e) => { if (e.data === "notif") window.scrollTo(0, 0); });
   const had = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.register("./sw.js").catch((e) => console.warn("SW", e));
+  // Une appli laissée ouverte ne cherche pas toute seule la nouvelle version : on vérifie à chaque retour dessus.
+  navigator.serviceWorker.register("./sw.js").then((reg) => {
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+  }).catch((e) => console.warn("SW", e));
   let reloaded = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !reloaded && !dlg.open && !typing()) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.addEventListener("controllerchange", () => { const saisie = [...document.querySelectorAll("#app form input, #app form textarea")].some((x) => /^(text|number|textarea)$/.test(x.type) && x.value !== x.defaultValue);
+    if (had && !reloaded && !dlg.open && !typing() && !saisie) { reloaded = true; location.reload(); } });
 }
 
 /* ---------- Dessins (repris du carnet) ---------- */
