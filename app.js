@@ -52,8 +52,8 @@ function toast(msg) {
 }
 
 /* ---------- État ---------- */
-const APP_VERSION = "v27"; // la même que VERSION dans sw.js : affichée dans les Réglages pour savoir si un téléphone est à jour
-const S = { reglages: [], jours: [], etapes: [], infos: [], valise: [], depenses: [], jeu: [], chasse: [] };
+const APP_VERSION = "v28"; // la même que VERSION dans sw.js : affichée dans les Réglages pour savoir si un téléphone est à jour
+const S = { reglages: [], jours: [], etapes: [], infos: [], valise: [], depenses: [], jeu: [], chasse: [], alertes: [] };
 const loaded = new Set();
 let store = null;
 let code = "";
@@ -194,12 +194,12 @@ function render() {
   if (view === "jeux" && !vamp) view = "programme";
   if (view === "jeux" && jeuxPrets) semerChasse();
   const V = { programme: vProgramme, valise: vValise, depenses: vDepenses, infos: vInfos, reglages: vReglages, jeux: vJeux }[view] || vProgramme;
-  app.innerHTML = (ready && (view !== "jeux" || jeuxPrets) ? V() : `<section class="band"><div class="wrap"><p class="empty">Chargement du carnet…</p></div></section>`) + nav();
+  app.innerHTML = vMessage() + (ready && (view !== "jeux" || jeuxPrets) ? V() : `<section class="band"><div class="wrap"><p class="empty">Chargement du carnet…</p></div></section>`) + nav();
   restoreForms(saved);
   if (view === "programme" && ready && !scrolledToday) {
     scrolledToday = true;
     const t = S.jours.find((j) => j.date === todayISO());
-    if (t) setTimeout(() => document.getElementById("j-" + t.id)?.scrollIntoView(), 50);
+    if (t && !vMessage()) setTimeout(() => document.getElementById("j-" + t.id)?.scrollIntoView(), 50);
   }
 }
 
@@ -211,6 +211,17 @@ function nav() {
     : b("programme", "🗺️", "Programme") + b("valise", "🧳", "Valise") + b("depenses", "💶", "Dépenses") + b("infos", "💡", "Infos") + b("reglages", "⚙️", "Réglages");
   return `<nav class="bottom" aria-label="Menu">${items}</nav>` +
     (canEdit ? `<button type="button" class="btn fab" data-act="toggle-edit" aria-pressed="${edit}">${edit ? "✓ Terminer" : "✏️ Modifier"}</button>` : "");
+}
+
+/* ---------- Messages reçus ---------- */
+// Les messages d'avant le voyage déjà envoyés, du plus récent au plus ancien : toucher la notification la fait disparaître, ici on la retrouve.
+const messages = () => S.alertes.filter((a) => a.id.startsWith("annonce-") && a.titre && a.envoye).sort((a, b) => b.envoye.localeCompare(a.envoye));
+const jourMsg = (m) => new Date(m.envoye).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+// Le dernier message reste en haut de l'écran jusqu'à « J'ai lu » (sur ce téléphone), deux semaines au plus.
+function vMessage() {
+  const m = messages()[0];
+  if (!m || m.envoye <= (localStorage.getItem("bucarest-msg-lu") || "") || Date.now() - Date.parse(m.envoye) > 14 * 86400000) return "";
+  return `<section class="message"><div class="wrap"><h2>${esc(m.titre)}</h2>${m.texte ? `<p>${rich(m.texte)}</p>` : ""}<button class="btn small" type="button" data-act="msg-lu" data-id="${esc(m.envoye)}">J'ai lu</button></div></section>`;
 }
 
 /* ---------- Programme ---------- */
@@ -400,6 +411,7 @@ function vReglages() {
       <p data-notif-etat>${notifEtat()}</p>
       <div class="row"><button class="btn primary" type="button" data-act="notif-on">Activer les notifications</button></div>
       <p class="hint" style="margin-top:8px">À faire sur chaque téléphone. Sur iPhone, ça ne marche que dans l'appli installée sur l'écran d'accueil (iOS 16.4 ou plus).</p></div>
+    ${messages().length ? `<h3 class="g">Messages reçus</h3>${messages().map((m) => `<div class="card" style="margin-bottom:10px"><h3>${esc(m.titre)}</h3><p>${rich(m.texte || "")}</p><p class="hint">${jourMsg(m)}</p></div>`).join("")}` : ""}
     <h3 class="g">Le lien de la famille</h3>
     <p class="hint">Toute personne qui a ce lien peut voir et modifier le carnet. Ne l'envoyez qu'à vous quatre.</p>
     <div class="row"><button class="btn primary" type="button" data-act="share">Envoyer le lien</button><button class="btn" type="button" data-act="copy">Copier le lien</button></div>
@@ -616,6 +628,7 @@ document.addEventListener("click", (e) => {
   const a = e.target.closest("[data-act]"); if (!a) return;
   const id = a.dataset.id, act = a.dataset.act;
   if (actJeu(act, a)) return;
+  if (act === "msg-lu") { localStorage.setItem("bucarest-msg-lu", id); render(); return; }
   if (act === "revoir-cadeau") { rejouerCadeau(); return; }
   if (act === "theme") {
     vamp = !vamp; localStorage.setItem("bucarest-theme", vamp ? "vampire" : "normal");
@@ -708,7 +721,7 @@ async function activerNotifs() {
     const id = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(j.endpoint)))).slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
     store.put("abonnes", id, { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, cree: Date.now(), appareil: /iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android" : "Autre" });
     localStorage.setItem("bucarest-notif", id);
-    reg.showNotification("Bucarest en famille", { body: "C'est bon : ce téléphone recevra les alertes des vols.", icon: "icons/icon-192.png", tag: "essai" });
+    reg.showNotification("Bucarest en famille", { body: "C'est bon : ce téléphone recevra les alertes des vols.", icon: "icons/icon-192.png", badge: "icons/badge.png", tag: "essai" });
     render();
   } catch (e) { console.error(e); toast("Échec : " + (e.message || e)); }
 }
@@ -718,6 +731,8 @@ setInterval(() => { if (store) scheduleRender(); }, 60000);
 
 /* ---------- Hors ligne : service worker ---------- */
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  // Notification touchée alors que l'appli était déjà ouverte : on remonte en haut, là où le message s'affiche.
+  navigator.serviceWorker.addEventListener("message", (e) => { if (e.data === "notif") window.scrollTo(0, 0); });
   const had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register("./sw.js").catch((e) => console.warn("SW", e));
   let reloaded = false;

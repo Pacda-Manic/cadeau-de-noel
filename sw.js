@@ -1,11 +1,11 @@
 // Service worker : garde l'appli dans le téléphone pour qu'elle s'ouvre sans réseau.
 // Changer VERSION à chaque mise en ligne pour que les téléphones prennent la nouvelle version.
-const VERSION = "v27"; // mettre la même dans APP_VERSION (app.js)
+const VERSION = "v28"; // mettre la même dans APP_VERSION (app.js)
 const CACHE = "bucarest-" + VERSION;
 const FONTS = "bucarest-polices";
 const FILES = [
   "./", "./index.html", "./style.css", "./app.js", "./store.js", "./config.js", "./alertes-commun.js", "./jeux.js", "./quiz.js", "./cadeau.js",
-  "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",
+  "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png", "./icons/badge.png",
   "./vendor/firebase-app.js", "./vendor/firebase-firestore.js",
 ];
 
@@ -19,7 +19,7 @@ self.addEventListener("push", (e) => {
     if (theme === "vampire") title = title.replace(/^🛫 Vol (aller|retour) à/u, "🦇 Le Comte s'envole ($1) à").replace(/^✈️|^⚠️/u, "🦇");
     return self.registration.showNotification(title, {
       body: d.body || "", tag: d.tag || "bucarest", renotify: true,
-      icon: "icons/icon-192.png", badge: "icons/icon-192.png", data: { url: "./" },
+      icon: "icons/icon-192.png", badge: "icons/badge.png", data: { url: "./" },
     });
   }));
 });
@@ -28,7 +28,7 @@ self.addEventListener("push", (e) => {
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
-    for (const c of list) if ("focus" in c) return c.focus();
+    for (const c of list) if ("focus" in c) { c.postMessage("notif"); return c.focus(); }
     return self.clients.openWindow("./");
   }));
 });

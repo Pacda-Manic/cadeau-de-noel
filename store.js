@@ -2,9 +2,9 @@
 // ou, si config.js n'a pas de projet Firebase, le téléphone seul (localStorage, pour les essais).
 
 // « annonces » (messages programmés avant le voyage) n'est pas chargée : ce sont des surprises, envoyées par alertes/envoyer.mjs.
-export const COLLS = ["reglages", "jours", "etapes", "infos", "valise", "depenses", "jeu", "chasse"];
+export const COLLS = ["reglages", "jours", "etapes", "infos", "valise", "depenses", "jeu", "chasse", "alertes"];
 export const ESSENTIELLES = ["reglages", "jours", "etapes", "infos", "valise", "depenses"]; // le carnet s'affiche sans attendre les jeux
-// Collections écrites par l'appli mais pas affichées : abonnes (téléphones à notifier), alertes (journal des envois).
+// « alertes » est le journal des envois : l'appli y relit les messages déjà reçus. « abonnes » (téléphones à notifier) est écrite, jamais affichée.
 
 export async function openStore(config, code) {
   return config && config.projectId ? openCloud(config, code) : openLocal(code);

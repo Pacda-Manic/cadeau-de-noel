@@ -258,3 +258,10 @@ ul.chasse .qui{font-size:13px;font-weight:600;white-space:nowrap;color:#ff6b7d}
 @media(prefers-reduced-motion:reduce){.morsure{animation:none}}
 ul.journal li.click{cursor:pointer}
 ul.journal li.click:hover{border-color:var(--accent)}
+
+/* Dernier message reçu, en haut de l'écran jusqu'à « J'ai lu » */
+.message{background:var(--yel);color:#13203f;padding:16px max(5vw,16px);padding-top:calc(16px + env(safe-area-inset-top))}
+.message h2{font-size:22px;margin:0 0 6px}
+.message p{margin:0 0 12px;font-size:16px;max-width:62ch}
+.message .btn{background:#13203f;color:#fff;border-color:#13203f}
+.vamp .message{background:#8a0718;color:#fff}

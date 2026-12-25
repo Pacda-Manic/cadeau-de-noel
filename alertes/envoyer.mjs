@@ -114,7 +114,7 @@ for (const a of annonces) {
     if (sim) { console.log(`[simulation] enverrait : ${a.titre}`); continue; }
     const ok = await envoyer(abonnes, { title: a.titre, body: a.texte || "", tag: `annonce-${a.id}` });
     if (ok > 0) {
-      try { await put(`alertes/${sid}`, { envoye: now.toISOString(), titre: a.titre }); }
+      try { await put(`alertes/${sid}`, { envoye: now.toISOString(), titre: a.titre, texte: a.texte || "" }); }
       catch (e) { console.error(`::error::${sid} envoyé mais pas noté (risque de doublon) : ${e.message}`); }
     }
   } catch (e) { console.error(`::error::${a.id} : ${e.message}`); }
