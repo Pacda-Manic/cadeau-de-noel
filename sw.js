@@ -1,6 +1,6 @@
 // Service worker : garde l'appli dans le téléphone pour qu'elle s'ouvre sans réseau.
 // Changer VERSION à chaque mise en ligne pour que les téléphones prennent la nouvelle version.
-const VERSION = "v29"; // mettre la même dans APP_VERSION (app.js)
+const VERSION = "v30"; // mettre la même dans APP_VERSION (app.js)
 const CACHE = "bucarest-" + VERSION;
 const FONTS = "bucarest-polices";
 const FILES = [
@@ -34,7 +34,19 @@ self.addEventListener("notificationclick", (e) => {
 });
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
+  // Juste après une mise en ligne, GitHub peut encore donner d'anciens fichiers : « ?v= » les contourne, et si app.js n'est
+  // pas de cette version, l'installation échoue (le téléphone garde l'ancienne et réessaie plus tard) au lieu de mélanger les deux.
+  e.waitUntil((async () => {
+    const recus = await Promise.all(FILES.map(async (f) => {
+      const res = await fetch(`${f}?v=${VERSION}`, { cache: "reload" });
+      if (!res.ok) throw new Error(`${f} : ${res.status}`);
+      if (f === "./app.js" && !(await res.clone().text()).includes(`APP_VERSION = "${VERSION}"`)) throw new Error("app.js d'une autre version");
+      return [f, res];
+    }));
+    const c = await caches.open(CACHE);
+    await Promise.all(recus.map(([f, res]) => c.put(f, res)));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (e) => {
