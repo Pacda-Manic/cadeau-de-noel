@@ -1,5 +1,5 @@
 import { FIREBASE, VAPID_PUBLIC } from "./config.js";
-import { bandeau, DEFAUTS, TRAJETS } from "./alertes-commun.js";
+import { bandeau, DEFAUTS, TRAJETS, hh } from "./alertes-commun.js";
 import { openStore, COLLS, ESSENTIELLES } from "./store.js";
 import { initJeux, vJeux, overlayJeu, actJeu, submitJeu, semerChasse } from "./jeux.js";
 import { cadeauVu, montrerCadeau, brancherCadeau, rejouerCadeau, montrerNom } from "./cadeau.js";
@@ -52,7 +52,7 @@ function toast(msg) {
 }
 
 /* ---------- État ---------- */
-const APP_VERSION = "v26"; // la même que VERSION dans sw.js : affichée dans les Réglages pour savoir si un téléphone est à jour
+const APP_VERSION = "v27"; // la même que VERSION dans sw.js : affichée dans les Réglages pour savoir si un téléphone est à jour
 const S = { reglages: [], jours: [], etapes: [], infos: [], valise: [], depenses: [], jeu: [], chasse: [] };
 const loaded = new Set();
 let store = null;
@@ -168,7 +168,7 @@ function saveForms() {
 function restoreForms(saved) {
   for (const [k, v] of Object.entries(saved)) {
     const f = document.querySelector(`#app form[data-form="${k}"]`);
-    if (!f || k === "reglages" || k === "alertes") continue; // les réglages se réaffichent avec les valeurs enregistrées
+    if (!f) continue;
     for (const [n, val] of Object.entries(v)) { const el = f.elements[n]; if (el && el.type === "checkbox") { if (k === "killer-start" || k === "quiz-start") el.checked = val; } else if (el && (val !== "" || el.tagName === "SELECT")) el.value = val; }
     if (v.devise) { f.querySelectorAll("[data-devise]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.devise === v.devise)); conv(f); }
   }
@@ -377,6 +377,9 @@ document.addEventListener("input", (e) => {
   e.target.closest("[data-convertisseur]").querySelector(`[data-cv="${autre}"]`).value = cv[autre];
 });
 
+// « 2027-04-19T16:25 » -> « lundi 19 avril à 16h25 »
+const quandVol = (v) => esc(`${dateFR(v.slice(0, 10)).toLowerCase()} à ${hh(v)}`);
+
 function vReglages() {
   const r = R();
   const link = location.origin + location.pathname + "#f=" + code;
@@ -391,11 +394,7 @@ function vReglages() {
       <p class="hint">Écrivez dans une case, l'autre se remplit. 1 € = ${String(r.taux || 5).replace(".", ",")} lei.</p></div>
     <h3 class="g">Alertes des vols</h3>
     <p class="hint">Rappels sur les téléphones pour l'enregistrement (à l'ouverture, toutes les 30 min pendant 2 h, puis 1 h avant qu'il ferme) et pour le vol (2 h 30, 2 h, 1 h 30, 1 h et 30 min avant). Aller en heure de France, retour en heure de Bucarest.</p>
-    <form class="inline" data-form="alertes">
-      ${TRAJETS.map((t) => `<p class="hint" style="margin:10px 0 4px"><b>Vol ${t.nom}</b> · ${t.ville}</p><label class="f"><span>Ouverture de l'enregistrement</span><input type="datetime-local" name="enreg${t.cle}" value="${esc(r["enreg" + t.cle] || DEFAUTS["enreg" + t.cle])}"></label>
-      <label class="f"><span>Décollage</span><input type="datetime-local" name="vol${t.cle}" value="${esc(r["vol" + t.cle] || DEFAUTS["vol" + t.cle])}"></label>`).join("")}
-      <button class="btn primary" type="submit">Enregistrer les heures</button>
-    </form>
+    <div class="card" data-vols>${TRAJETS.map((t) => `<p><b>Vol ${t.nom}</b> : décollage ${quandVol(r["vol" + t.cle] || DEFAUTS["vol" + t.cle])}<br><span class="hint">Enregistrement ouvert ${quandVol(r["enreg" + t.cle] || DEFAUTS["enreg" + t.cle])} (${t.ville})</span></p>`).join("")}</div>
     ${TRAJETS.map((t) => [[t.stopEnreg, "Enregistrement"], [t.stopVol, "Vol"]].map(([k, lib]) => `<p class="row">${lib} ${t.nom} : <b style="color:${r[k] ? "var(--red)" : "inherit"}">${r[k] ? "rappels arrêtés" : "rappels actifs"}</b> <button class="btn small" type="button" data-act="alerte" data-k="${k}">${r[k] ? "Réactiver" : "Arrêter"}</button></p>`).join("")).join("")}
     <div class="card" style="margin-top:10px"><h3>Notifications sur ce téléphone</h3>
       <p data-notif-etat>${notifEtat()}</p>
@@ -669,16 +668,6 @@ document.addEventListener("submit", (e) => {
     const taux = R().taux || 5;
     store.put("depenses", uid(), { libelle: fd.libelle.trim(), montant: m, devise: fd.devise, eur: fd.devise === "RON" ? m / taux : m, categorie: fd.categorie, jour: fd.jour, cree: Date.now() });
     f.libelle.value = ""; f.montant.value = ""; conv(f); f.libelle.blur(); f.montant.blur(); toast(Vt("Dépense ajoutée", "🩸 Tribut versé"));
-  } else if (kind === "alertes") {
-    const r0 = R(), patch = {};
-    for (const t of TRAJETS) for (const [k, stop] of [["enreg" + t.cle, t.stopEnreg], ["vol" + t.cle, t.stopVol]]) {
-      const v = (fd[k] || "").slice(0, 16);
-      if (!v) return toast("Heure manquante");
-      patch[k] = v;
-      if (v !== (r0[k] || DEFAUTS[k])) patch[stop] = false; // nouvelle heure : rappels réactivés
-    }
-    store.patch("reglages", "general", patch);
-    document.activeElement?.blur(); toast(Vt("Heures enregistrées", "🩸 Heures scellées dans le sang"));
   }
   deferred = false; setTimeout(render, 0);
 });

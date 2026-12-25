@@ -1,6 +1,6 @@
 // Service worker : garde l'appli dans le téléphone pour qu'elle s'ouvre sans réseau.
 // Changer VERSION à chaque mise en ligne pour que les téléphones prennent la nouvelle version.
-const VERSION = "v26"; // mettre la même dans APP_VERSION (app.js)
+const VERSION = "v27"; // mettre la même dans APP_VERSION (app.js)
 const CACHE = "bucarest-" + VERSION;
 const FONTS = "bucarest-polices";
 const FILES = [
