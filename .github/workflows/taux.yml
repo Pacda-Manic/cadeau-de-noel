@@ -1,0 +1,27 @@
+name: Taux euros lei
+
+on:
+  schedule:
+    - cron: "13 5 * * 1"            # chaque lundi matin (le jour du départ, le 19 avril 2027, est un lundi)
+    - cron: "43 3,6,9 15-22 4 *"    # du 15 au 22 avril : trois essais par jour, GitHub saute parfois un passage
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: taux
+  cancel-in-progress: false
+
+jobs:
+  taux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node alertes/taux.mjs
+        env:
+          FAMILLE_CODE: ${{ secrets.FAMILLE_CODE }}
