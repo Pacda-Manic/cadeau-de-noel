@@ -52,7 +52,7 @@ function toast(msg) {
 }
 
 /* ---------- État ---------- */
-const APP_VERSION = "v25"; // la même que VERSION dans sw.js : affichée dans les Réglages pour savoir si un téléphone est à jour
+const APP_VERSION = "v26"; // la même que VERSION dans sw.js : affichée dans les Réglages pour savoir si un téléphone est à jour
 const S = { reglages: [], jours: [], etapes: [], infos: [], valise: [], depenses: [], jeu: [], chasse: [] };
 const loaded = new Set();
 let store = null;
@@ -330,7 +330,7 @@ function vDepenses() {
   const budgetCard = `<div class="card"><h3>${Vt("Budget sur place", "🩸 La poche de sang (budget)")}</h3>${budget > 0 ? `
       <p><b>${eur(total)}</b> dépensés sur ${eur(budget)}. ${total <= budget ? `Il reste <b>${eur(budget - total)}</b>.` : `Dépassement de <b>${eur(total - budget)}</b>.`}</p>
       <div class="progress${total > budget ? " over" : ""}"><i style="width:${Math.min(100, Math.round((total / budget) * 100))}%"></i></div>`
-      : `<p>${eur(total)} dépensés. Pas de budget fixé : on le règle dans les réglages.</p>`}
+      : `<p>${eur(total)} dépensés.</p>`}
       <p class="hint" style="margin-top:8px">Prévu par le programme : ≈ ${eur(trajets)} de trajets et ${eur(entrees)} d'entrées.${r.dejaPaye ? ` Déjà payé avant de partir : ${eur(r.dejaPaye)} (${esc(r.dejaPayeNote || "hôtel et vols")}).` : ""}</p></div>`;
   return `<section class="band sec"><div class="wrap">
     <h2>${Vt("Dépenses", "Le tribut du Comte")}</h2>
@@ -347,7 +347,7 @@ function vDepenses() {
       <button class="btn primary" type="submit">Ajouter la dépense</button>
     </form>
     ${groups.map(([id, l]) => { const ds = deps.filter((d) => (d.jour || "") === id && (id === "" || jours.some((j) => j.id === id))); const orphan = id === "" ? deps.filter((d) => d.jour && !jours.some((j) => j.id === d.jour)) : []; const all = [...ds, ...orphan]; return all.length ? `<h3 class="g">${esc(l)} · ${eur(all.reduce((s, d) => s + depEur(d), 0))}</h3><table>${all.map((d) => `<tr class="click" data-act="edit-dep" data-id="${esc(d.id)}"><td>${esc(d.libelle)}<span class="sub">${esc(d.categorie || "Autre")}</span></td><td class="n">${eur(depEur(d))}${d.devise === "RON" ? `<span class="sub">${lei(d.montant)}</span>` : ""}</td></tr>`).join("")}</table>` : ""; }).join("")}
-    <p class="hint" style="margin-top:16px">Taux utilisé : 1 € = ${String(r.taux || 5).replace(".", ",")} lei (modifiable dans les réglages). Touchez une dépense pour la modifier.</p>
+    <p class="hint" style="margin-top:16px">Taux utilisé : 1 € = ${String(r.taux || 5).replace(".", ",")} lei. Touchez une dépense pour la modifier.</p>
   </div></section>`;
 }
 
@@ -368,6 +368,15 @@ function vInfos() {
 }
 
 /* ---------- Réglages ---------- */
+const cv = { eur: "", lei: "" }; // le convertisseur : ce qui est écrit dans les deux cases (rien n'est enregistré)
+document.addEventListener("input", (e) => {
+  const k = e.target.dataset?.cv; if (!k) return;
+  const autre = k === "eur" ? "lei" : "eur", taux = R().taux || 5, m = num(e.target.value.replace(/[.,]$/, ""));
+  cv[k] = e.target.value;
+  cv[autre] = m === null ? "" : (k === "eur" ? m * taux : m / taux).toFixed(2).replace(".", ",");
+  e.target.closest("[data-convertisseur]").querySelector(`[data-cv="${autre}"]`).value = cv[autre];
+});
+
 function vReglages() {
   const r = R();
   const link = location.origin + location.pathname + "#f=" + code;
@@ -376,12 +385,10 @@ function vReglages() {
     <h2>${Vt("Réglages", "La crypte (réglages)")}</h2>
     <div class="card vamp-card" style="margin-bottom:18px"><h3>🦇 Mode vampire</h3>
       <div class="row"><button class="btn ${vamp ? "" : "primary"}" type="button" data-act="theme">${vamp ? "Revenir au mode normal" : "Passer en mode vampire"}</button></div></div>
-    <form class="inline" data-form="reglages">
-      <div class="f2"><label class="f"><span>Taux : 1 € = … lei</span><input name="taux" inputmode="decimal" value="${esc(String(r.taux ?? "").replace(".", ","))}"></label>
-      <label class="f"><span>Budget sur place (€)</span><input name="budget" inputmode="decimal" value="${esc(r.budget ? String(r.budget).replace(".", ",") : "")}" placeholder="Aucun"></label></div>
-      <label class="f"><span>Déjà payé avant de partir (€)</span><input name="dejaPaye" inputmode="decimal" value="${esc(r.dejaPaye ? String(r.dejaPaye).replace(".", ",") : "")}" placeholder="0"></label>
-      <button class="btn primary" type="submit">Enregistrer</button>
-    </form>
+    <div class="card" data-convertisseur style="margin-bottom:18px"><h3>${Vt("💶 Convertisseur", "🩸 Le change du Comte")}</h3>
+      <div class="f2"><label class="f"><span>Euros (€)</span><input data-cv="eur" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(cv.eur)}"></label>
+      <label class="f"><span>Lei</span><input data-cv="lei" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(cv.lei)}"></label></div>
+      <p class="hint">Écrivez dans une case, l'autre se remplit. 1 € = ${String(r.taux || 5).replace(".", ",")} lei.</p></div>
     <h3 class="g">Alertes des vols</h3>
     <p class="hint">Rappels sur les téléphones pour l'enregistrement (à l'ouverture, toutes les 30 min pendant 2 h, puis 1 h avant qu'il ferme) et pour le vol (2 h 30, 2 h, 1 h 30, 1 h et 30 min avant). Aller en heure de France, retour en heure de Bucarest.</p>
     <form class="inline" data-form="alertes">
@@ -662,11 +669,6 @@ document.addEventListener("submit", (e) => {
     const taux = R().taux || 5;
     store.put("depenses", uid(), { libelle: fd.libelle.trim(), montant: m, devise: fd.devise, eur: fd.devise === "RON" ? m / taux : m, categorie: fd.categorie, jour: fd.jour, cree: Date.now() });
     f.libelle.value = ""; f.montant.value = ""; conv(f); f.libelle.blur(); f.montant.blur(); toast(Vt("Dépense ajoutée", "🩸 Tribut versé"));
-  } else if (kind === "reglages") {
-    const t = num(fd.taux); if (!t || t <= 0) return toast("Taux illisible");
-    for (const k of ["budget", "dejaPaye"]) if (fd[k].trim() && num(fd[k]) === null) return toast("Montant illisible : écrivez par exemple 300");
-    store.patch("reglages", "general", { taux: t, budget: num(fd.budget) || 0, dejaPaye: num(fd.dejaPaye) || 0 });
-    document.activeElement?.blur(); toast(Vt("Enregistré", "🩸 Scellé dans le sang"));
   } else if (kind === "alertes") {
     const r0 = R(), patch = {};
     for (const t of TRAJETS) for (const [k, stop] of [["enreg" + t.cle, t.stopEnreg], ["vol" + t.cle, t.stopVol]]) {
